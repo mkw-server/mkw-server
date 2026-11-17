@@ -34,8 +34,9 @@ func handleRacePacket(aid *Aid, data []byte) error {
 	// We only want to try to save client records if they've started the countdown.
 	// We also want to ignore race packets containing a User record. User records are only
 	// useful for players not currently in the race (ex, someone joining a public room), serves
-	// no purpose for verification.
-	if raceInfo.StartedRace() && racePacket.Header.UserLen() == 0 {
+	// no purpose for verification. We also want to stop recording packets once all players
+	// finished the race (all player's RaceManager::RaceState == RaceState::Finished).
+	if raceInfo.StartedRace() && racePacket.Header.UserLen() == 0 && !room.everyoneFinishedRace {
 		time := uint16(raceInfo.Time())
 		if time < maxRaceFrames {
 			aid.sentRacePackets[time] = data

@@ -163,12 +163,11 @@ func serializeReplayFile() ([]byte, error) {
 	}
 
 	for _, r := range racePacketRecords {
-		if len(r.RacePackets) != int(r.Index.RacePacketCount) {
-			return nil, fmt.Errorf("aid %d has %d race packets but its index says %d", r.Aid, len(r.RacePackets), r.Index.RacePacketCount)
+		if len(r.RacePackets) != int(r.Index.Info.RacePacketCount) {
+			return nil, fmt.Errorf("aid %d has %d race packets but its index says %d", r.Aid, len(r.RacePackets), r.Index.Info.RacePacketCount)
 		}
 
-		write(r.Index.TotalSize)
-		write(r.Index.RacePacketCount)
+		write(r.Index.Info)
 		write(r.Index.TimeToOffsetIdx)
 		write(r.Index.PacketOffsets)
 		for _, p := range r.RacePackets {
