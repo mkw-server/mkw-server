@@ -145,12 +145,19 @@ func saveDisconnectedPlayerRecord(p *Player, lastSentTime uint16) {
 
 const NoPacket = 0xffff
 
-func (a *Aid) createRacePacketIndex(disconnected bool) RacePacketIndex {
+func (a *Aid) createRacePacketIndex() RacePacketIndex {
 	var totalSize uint32
 	var racePacketCount uint16
 
-	time := a.getEndTime(disconnected)
-	packets := a.sentRacePackets[:time]
+	timeToOffsetIdxLen := 0
+	// Find the time of the last sent packet to get the length.
+	for t, p := range a.sentRacePackets {
+		if len(p) != 0 {
+			timeToOffsetIdxLen = t + 1
+		}
+	}
+
+	packets := a.sentRacePackets[:timeToOffsetIdxLen]
 
 	// Count the packets we actually received so packetOffsets has no empty entries.
 	var receivedCount int
@@ -160,7 +167,7 @@ func (a *Aid) createRacePacketIndex(disconnected bool) RacePacketIndex {
 		}
 	}
 
-	timeToOffset := make([]uint16, time)
+	timeToOffset := make([]uint16, timeToOffsetIdxLen)
 	packetOffsets := make([]uint32, receivedCount)
 
 	for t, p := range packets {
@@ -176,18 +183,21 @@ func (a *Aid) createRacePacketIndex(disconnected bool) RacePacketIndex {
 	}
 
 	return RacePacketIndex{
-		TotalSize:       totalSize,
-		RacePacketCount: racePacketCount,
+		Info: RacePacketInfo{
+			TotalSize:          totalSize,
+			TimeToOffsetIdxLen: uint16(timeToOffsetIdxLen),
+			RacePacketCount:    racePacketCount,
+		},
 		TimeToOffsetIdx: timeToOffset,
 		PacketOffsets:   packetOffsets,
 	}
 }
 
-func (a *Aid) createRacePacketRecord(disconnected bool) (RacePacketRecord, error) {
+func (a *Aid) createRacePacketRecord() (RacePacketRecord, error) {
 	aid := a.aid
-	index := a.createRacePacketIndex(disconnected)
+	index := a.createRacePacketIndex()
 
-	packets := make([][]byte, 0, index.RacePacketCount)
+	packets := make([][]byte, 0, index.Info.RacePacketCount)
 	for _, p := range a.sentRacePackets[:len(index.TimeToOffsetIdx)] {
 		if len(p) == 0 {
 			continue
@@ -206,7 +216,7 @@ func (a *Aid) createRacePacketRecord(disconnected bool) (RacePacketRecord, error
 }
 
 func (a *Aid) saveDisconnectedRacePacketRecord() error {
-	rec, err := a.createRacePacketRecord(true)
+	rec, err := a.createRacePacketRecord()
 	if err != nil {
 		return err
 	}

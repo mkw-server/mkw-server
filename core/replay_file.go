@@ -45,10 +45,15 @@ type PlayerRecord struct {
 	RaceFrame []RaceFramePlayer
 }
 
-type RacePacketIndex struct {
+type RacePacketInfo struct {
 	// Sum of the size of race packets
-	TotalSize       uint32
-	RacePacketCount uint16
+	TotalSize          uint32
+	TimeToOffsetIdxLen uint16
+	RacePacketCount    uint16
+}
+
+type RacePacketIndex struct {
+	Info RacePacketInfo
 	// Maps the time to the index of PacketOffsets. If the server doesn't have a race
 	// packet at a given time, its value is 0xffff.
 	TimeToOffsetIdx []uint16
@@ -191,7 +196,7 @@ func createRacePackets() error {
 			continue
 		}
 
-		rec, err := a.createRacePacketRecord(false)
+		rec, err := a.createRacePacketRecord()
 		if err != nil {
 			return err
 		}
