@@ -86,7 +86,7 @@ func ParseSelect(data []byte, isAidInRoom func(byte) bool) (*Select, error) {
 
 	seed := binary.BigEndian.Uint32(data[0x20:0x24])
 
-	gameModeInfoRaw := binary.BigEndian.Uint32(data[0x8:0xc])
+	gameModeInfoRaw := binary.BigEndian.Uint32(data[0x8:0x0c])
 	gameModeInfo, err := common.ParseGameModeInfo(gameModeInfoRaw, common.RoomSelect)
 	if err != nil {
 		return nil, fmt.Errorf("invalid gameModeInfo: %v", err)

@@ -21,7 +21,7 @@ func isRacePacket(data []byte) bool {
 }
 
 func handleRacePacket(aid *Aid, data []byte) error {
-	racePacket, err := parseRacePacket(data)
+	racePacket, err := parseRacePacket(data, aid.localPlayerCount())
 	if err != nil {
 		return err
 	}

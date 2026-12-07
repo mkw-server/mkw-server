@@ -12,12 +12,43 @@ type RacePacket struct {
 	RaceMode *records.RaceMode
 	Room     *records.Room
 	Select   *records.Select
-	// TODO: Add other records.
+	RaceData []*records.RaceData // one per player (not aid)
+	User     *records.User
+	Item     []*records.Item // one per player (not aid)
+	Event    *records.Event
 }
 
-func parseRacePacket(data []byte) (*RacePacket, error) {
-	// All Race packets must have a Header record. The Header record is always 0x10 bytes.
-	// Return early if either is false.
+type reader struct {
+	data   []byte
+	offset int
+}
+
+// Returns the next n bytes or nil if the record doesn't exist.
+func (r *reader) next(n byte) []byte {
+	if n == 0 {
+		return nil
+	}
+
+	record := r.data[r.offset : r.offset+int(n)]
+	r.offset += int(n)
+	return record
+}
+
+// Splits record into per-player records.
+func splitRecord(record []byte, recordLen int, localPlayerCount int) ([][]byte, error) {
+	if len(record) != recordLen*localPlayerCount {
+		return nil, fmt.Errorf("size %d != %d * %d local players", len(record), recordLen, localPlayerCount)
+	}
+
+	out := make([][]byte, localPlayerCount)
+	for i := 0; i < localPlayerCount; i++ {
+		out[i] = record[i*recordLen : (i+1)*recordLen]
+	}
+	return out, nil
+}
+
+func parseRacePacket(data []byte, localPlayerCount int) (*RacePacket, error) {
+	// All Race packets must have a Header record, which is always 0x10 bytes.
 	if len(data) < records.HeaderLen {
 		return nil, fmt.Errorf("Invalid size, must be > 0x10. Actual is %d", len(data))
 	}
@@ -27,45 +58,86 @@ func parseRacePacket(data []byte) (*RacePacket, error) {
 		return nil, fmt.Errorf("Header parsing failure: %w", err)
 	}
 
-	racePacket := &RacePacket{
+	p := &RacePacket{
 		Header: header,
 	}
+	r := reader{data: data, offset: records.HeaderLen}
 
-	// Keep track of current packet offset and update it after a record has been parsed.
-	currentOffset := records.HeaderLen
-	if header.RaceInfoLen() == records.RaceInfoLen {
-		raceInfo, err := records.ParseRaceInfo(data[records.HeaderLen : currentOffset+records.RaceInfoLen])
+	raceInfo := r.next(header.RaceInfoLen())
+	if raceInfo != nil {
+		p.RaceInfo, err = records.ParseRaceInfo(raceInfo)
 		if err != nil {
-			return nil, fmt.Errorf("RaceInfo parsing falure: %w", err)
+			return nil, fmt.Errorf("RaceInfo parsing failure: %w", err)
 		}
-		racePacket.RaceInfo = raceInfo
-		currentOffset += records.RaceInfoLen
 	}
 
-	if header.RaceModeLen() == records.RaceModeLen {
-		raceMode, err := records.ParseRaceMode(data[currentOffset : currentOffset+records.RaceModeLen])
+	raceMode := r.next(header.RaceModeLen())
+	if raceMode != nil {
+		p.RaceMode, err = records.ParseRaceMode(raceMode)
 		if err != nil {
-			return nil, fmt.Errorf("RaceMode parsing falure: %w", err)
+			return nil, fmt.Errorf("RaceMode parsing failure: %w", err)
 		}
-		racePacket.RaceMode = raceMode
-		currentOffset += records.RaceModeLen
 	}
 
-	if header.RoomSelectLen() == records.RoomLen {
-		room, err := records.ParseRoom(data[currentOffset : currentOffset+records.RoomLen])
+	// Room and Select record lengths are both stored at this offset. Only one is present at once.
+	roomSelect := r.next(header.RoomSelectLen())
+	if len(roomSelect) == records.RoomLen {
+		p.Room, err = records.ParseRoom(roomSelect)
 		if err != nil {
-			return nil, fmt.Errorf("Room parsing falure: %w", err)
+			return nil, fmt.Errorf("Room parsing failure: %w", err)
 		}
-		racePacket.Room = room
-		currentOffset += records.RoomLen
-	} else if header.RoomSelectLen() == records.SelectLen {
-		_select, err := records.ParseSelect(data[currentOffset:currentOffset+records.SelectLen], isAidInRoom)
+	} else if len(roomSelect) == records.SelectLen {
+		p.Select, err = records.ParseSelect(roomSelect, isAidInRoom)
 		if err != nil {
-			return nil, fmt.Errorf("Select parsing falure: %w", err)
+			return nil, fmt.Errorf("Select parsing failure: %w", err)
 		}
-		racePacket.Select = _select
-		currentOffset += records.SelectLen
 	}
 
-	return racePacket, nil
+	raceData := r.next(header.RaceDataLen())
+	if raceData != nil {
+		raceDatas, err := splitRecord(raceData, records.RaceDataLen, localPlayerCount)
+		if err != nil {
+			return nil, fmt.Errorf("RaceData parsing failure: %w", err)
+		}
+		for _, d := range raceDatas {
+			rd, err := records.ParseRaceData(d)
+			if err != nil {
+				return nil, fmt.Errorf("RaceData parsing failure: %w", err)
+			}
+			p.RaceData = append(p.RaceData, rd)
+		}
+	}
+
+	user := r.next(header.UserLen())
+	if user != nil {
+		p.User, err = records.ParseUser(user)
+		if err != nil {
+			return nil, fmt.Errorf("User parsing failure: %w", err)
+		}
+	}
+
+	item := r.next(header.ItemLen())
+	if item != nil {
+		items, err := splitRecord(item, records.ItemLen, localPlayerCount)
+		if err != nil {
+			return nil, fmt.Errorf("Item parsing failure: %w", err)
+		}
+		for _, d := range items {
+			it, err := records.ParseItem(d)
+			if err != nil {
+				return nil, fmt.Errorf("Item parsing failure: %w", err)
+			}
+			p.Item = append(p.Item, it)
+		}
+	}
+
+	event := r.next(header.EventLen())
+	if event != nil {
+		p.Event, err = records.ParseEvent(event)
+		if err != nil {
+			return nil, fmt.Errorf("Event parsing failure: %w", err)
+		}
+	}
+
+	return p, nil
 }
