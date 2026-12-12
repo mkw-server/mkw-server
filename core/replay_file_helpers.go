@@ -145,70 +145,41 @@ func saveDisconnectedPlayerRecord(p *Player, lastSentTime uint16) {
 
 const NoPacket = 0xffff
 
-func (a *Aid) createRacePacketIndex() RacePacketIndex {
+func (a *Aid) createRacePacketRecord() (RacePacketRecord, error) {
+	// Trim off everything after the last sent packet.
+	sentPackets := a.sentRacePackets[:a.lastSentTime+1]
+
 	var totalSize uint32
-	var racePacketCount uint16
+	timeToOffset := make([]uint16, len(sentPackets))
+	var packetOffsets []uint32
+	var packets [][]byte
 
-	timeToOffsetIdxLen := 0
-	// Find the time of the last sent packet to get the length.
-	for t, p := range a.sentRacePackets {
-		if len(p) != 0 {
-			timeToOffsetIdxLen = t + 1
-		}
-	}
-
-	packets := a.sentRacePackets[:timeToOffsetIdxLen]
-
-	// Count the packets we actually received so packetOffsets has no empty entries.
-	var receivedCount int
-	for _, p := range packets {
-		if len(p) != 0 {
-			receivedCount++
-		}
-	}
-
-	timeToOffset := make([]uint16, timeToOffsetIdxLen)
-	packetOffsets := make([]uint32, receivedCount)
-
-	for t, p := range packets {
-		if len(p) == 0 {
-			// No packet on this frame.
+	for t, p := range sentPackets {
+		if p == nil {
+			// Mark no packet at this time.
 			timeToOffset[t] = NoPacket
 			continue
 		}
-		timeToOffset[t] = racePacketCount
-		packetOffsets[racePacketCount] = totalSize
-		racePacketCount++
-		totalSize += uint32(len(p))
-	}
 
-	return RacePacketIndex{
-		Info: RacePacketInfo{
-			TotalSize:          totalSize,
-			TimeToOffsetIdxLen: uint16(timeToOffsetIdxLen),
-			RacePacketCount:    racePacketCount,
-		},
-		TimeToOffsetIdx: timeToOffset,
-		PacketOffsets:   packetOffsets,
-	}
-}
-
-func (a *Aid) createRacePacketRecord() (RacePacketRecord, error) {
-	aid := a.aid
-	index := a.createRacePacketIndex()
-
-	packets := make([][]byte, 0, index.Info.RacePacketCount)
-	for _, p := range a.sentRacePackets[:len(index.TimeToOffsetIdx)] {
-		if len(p) == 0 {
-			continue
-		}
-		packets = append(packets, p)
-
+		// Take out what we don't need for replays and calculate offsets.
+		replayPacket := p.createReplayRacePacket()
+		timeToOffset[t] = uint16(len(packets))
+		packetOffsets = append(packetOffsets, totalSize)
+		packets = append(packets, replayPacket)
+		totalSize += uint32(len(replayPacket))
 	}
 
 	rec := RacePacketRecord{
-		Aid:         aid,
-		Index:       index,
+		Aid: a.aid,
+		Index: RacePacketIndex{
+			Info: RacePacketInfo{
+				TotalSize:          totalSize,
+				TimeToOffsetIdxLen: uint16(len(sentPackets)),
+				RacePacketCount:    uint16(len(packets)),
+			},
+			TimeToOffsetIdx: timeToOffset,
+			PacketOffsets:   packetOffsets,
+		},
 		RacePackets: packets,
 	}
 

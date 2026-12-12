@@ -37,3 +37,11 @@ func ParseGameModeInfo(data uint32, r RecordIdx) (GameModeInfo, error) {
 		teamsBitfield:         teamsBitfield,
 	}, nil
 }
+
+func (g GameModeInfo) ToUint32() uint32 {
+	var data uint32 = g.teamsBitfield
+	if g.isVSTeamOrCoinRunners {
+		data |= teamVSOrCoinRunnersMask
+	}
+	return data
+}

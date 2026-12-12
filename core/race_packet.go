@@ -1,9 +1,12 @@
 package core
 
 import (
+	"encoding/binary"
 	"fmt"
+	"hash/crc32"
 
 	"mkw-server/core/records"
+	"mkw-server/logging"
 )
 
 type RacePacket struct {
@@ -16,6 +19,13 @@ type RacePacket struct {
 	User     *records.User
 	Item     []*records.Item // one per player (not aid)
 	Event    *records.Event
+}
+
+// TODO: Move away from a one byte magic.
+const RacePacketMagic byte = 0xb
+
+func isRacePacket(data []byte) bool {
+	return len(data) >= records.HeaderLen && data[0] == RacePacketMagic
 }
 
 type reader struct {
@@ -47,13 +57,13 @@ func splitRecord(record []byte, recordLen int, localPlayerCount int) ([][]byte, 
 	return out, nil
 }
 
-func parseRacePacket(data []byte, localPlayerCount int) (*RacePacket, error) {
+func parseRacePacket(data []byte, a *Aid) (*RacePacket, error) {
 	// All Race packets must have a Header record, which is always 0x10 bytes.
 	if len(data) < records.HeaderLen {
 		return nil, fmt.Errorf("Invalid size, must be > 0x10. Actual is %d", len(data))
 	}
 
-	header, err := records.ParseHeader(data)
+	header, err := records.ParseHeader(data, a.aid)
 	if err != nil {
 		return nil, fmt.Errorf("Header parsing failure: %w", err)
 	}
@@ -92,6 +102,8 @@ func parseRacePacket(data []byte, localPlayerCount int) (*RacePacket, error) {
 			return nil, fmt.Errorf("Select parsing failure: %w", err)
 		}
 	}
+
+	localPlayerCount := a.localPlayerCount()
 
 	raceData := r.next(header.RaceDataLen())
 	if raceData != nil {
@@ -140,4 +152,83 @@ func parseRacePacket(data []byte, localPlayerCount int) (*RacePacket, error) {
 	}
 
 	return p, nil
+}
+
+func (r *RacePacket) containsSelect() bool {
+	return r.Header.RoomSelectLen() == records.SelectLen
+}
+
+func (r *RacePacket) containsUser() bool {
+	return r.Header.UserLen() != 0
+}
+
+func (r *RacePacket) handleRacePacket(a *Aid) error {
+	// Set the isRacer flag. All players go through the voting screen before entering
+	// a race. So we check for select records, which are only present during voting, to determine
+	// if they are in the next race.
+	if !a.isRacer && r.containsSelect() {
+		logging.Log("Aid %d sent select!", a.aid)
+		a.isRacer = true
+	}
+
+	raceInfo := r.RaceInfo
+	if raceInfo == nil {
+		return nil
+	}
+
+	// We only want to try to save client records if they've started the countdown.
+	// We also want to ignore race packets containing a User record. User records are only
+	// useful for players not currently in the race (ex, someone joining a public room), serves
+	// no purpose for verification. We also want to stop recording packets once all players
+	// finished the race (all player's RaceManager::RaceState == RaceState::Finished).
+	if raceInfo.StartedRace() && !r.containsUser() && !room.everyoneFinishedRace {
+		inGameTime := uint16(raceInfo.Time())
+		if inGameTime < maxRaceFrames {
+			a.sentRacePackets[inGameTime] = r
+			// Need to check just in case packets were received out of order.
+			if inGameTime > a.lastSentTime {
+				a.lastSentTime = inGameTime
+			}
+		}
+	}
+
+	return nil
+}
+
+// Builds a race packet to be stored in replay file. Any fields that aren't needed to sync
+// replays are to be removed.
+func (r *RacePacket) createReplayRacePacket() []byte {
+	var b []byte
+
+	h := r.Header
+	b = append(b, h.ReplayToBytes()...)
+
+	rInfo := r.RaceInfo
+	if rInfo != nil {
+		b = append(b, rInfo.ReplayToBytes()...)
+	}
+
+	rMode := r.RaceMode
+	if rMode != nil {
+		b = append(b, rMode.ReplayToBytes()...)
+	}
+
+	for _, rData := range r.RaceData {
+		b = append(b, rData.ReplayToBytes()...)
+	}
+
+	for _, item := range r.Item {
+		b = append(b, item.ReplayToBytes()...)
+	}
+
+	event := r.Event
+	if event != nil {
+		b = append(b, event.ReplayToBytes()...)
+	}
+
+	// crc is at offset 0x4 of the header.
+	const crcOffset = 0x4
+	binary.BigEndian.PutUint32(b[crcOffset:], crc32.ChecksumIEEE(b))
+
+	return b
 }

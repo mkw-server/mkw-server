@@ -22,3 +22,7 @@ func ParseRaceMode(data []byte) (*RaceMode, error) {
 		data: [RaceModeLen]byte(data),
 	}, nil
 }
+
+func (r *RaceMode) ReplayToBytes() []byte {
+	return r.data[:]
+}

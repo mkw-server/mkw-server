@@ -21,7 +21,7 @@ type Room struct {
 	// UDP connection for the room, all aids send/receive from this (hopefully this won't a large bottleneck with 12 aids)
 	conn      net.PacketConn
 	addr      *net.UDPAddr
-	broadcast chan Packet // channel for broadcasting packets to all aids
+	broadcast chan []byte // channel for broadcasting packets to all aids
 
 	aidBitmap uint32
 
@@ -39,7 +39,7 @@ func InitRoom(roomAddr *net.UDPAddr) error {
 	room = &Room{
 		addr: roomAddr,
 		// 256 came out of nowhere, needs to be tested
-		broadcast: make(chan Packet, 256),
+		broadcast: make(chan []byte, 256),
 	}
 
 	logging.Log("Room created successfully!", roomAddr.String())
@@ -87,21 +87,11 @@ func readLoop() {
 			continue
 		}
 
-		pkt := Packet{
-			sender:       addr,
-			aid:          a,
-			data:         append([]byte{}, buf[:n]...),
-			receivedTime: time.Now(),
-		}
-
-		handlePacket(&pkt)
+		handlePacket(a, append([]byte{}, buf[:n]...))
 	}
 }
 
-func handlePacket(pkt *Packet) {
-	data := pkt.data
-	a := pkt.aid
-
+func handlePacket(a *Aid, data []byte) {
 	if !a.readyForCountdown && isReadyPacket(data) {
 		handleAidReady(a)
 		return
@@ -150,41 +140,35 @@ func handlePacket(pkt *Packet) {
 	}
 
 	if isRacePacket(data) {
-		err := handleRacePacket(a, data)
+		// Parse and validate the race packet.
+		// TODO: This might not scale well with player count.
+		r, err := parseRacePacket(data, a)
+		if err != nil {
+			logging.Log("parseRacePacket() aid %d, err: %v", a.aid, err)
+			return
+		}
+
+		// Do various packet handling based off the contents of the race packet.
+		err = r.handleRacePacket(a)
 		if err != nil {
 			logging.Log("aid %d handleRacePacket() failed: %v", a.aid, err)
 			return
 		}
-		room.broadcast <- *pkt
+
+		room.broadcast <- data
 		return
 	}
 }
 
 func broadcastLoop() {
 	for pkt := range room.broadcast {
-		sender := aids[pkt.sender.String()]
+		// Offset 0x1 contains the sender's aid (validated upon being parsed).
+		// Offsets 0x2-0x3 are the recipient aids. See header.go for more info.
+		sendersAid := pkt[1]
+		aidBitmap := binary.BigEndian.Uint16(pkt[2:4])
+		recipients := util.GetSendToAids(aidBitmap)
 
-		// sender can be nil if they disconnect between sending the packet and the broadcast
-		if sender == nil {
-			continue
-		}
-
-		data := pkt.data
-		sendersAid := data[1]
-
-		if sendersAid != sender.aid {
-			continue
-		}
-
-		if !sender.isRacer && containsSelect(data) {
-			logging.Log("Aid %d sent select!", sender.aid)
-			sender.isRacer = true
-		}
-
-		aidBitmap := binary.BigEndian.Uint16(data[2:4])
-		receivingAids := util.GetSendToAids(aidBitmap)
-
-		for _, aid := range *receivingAids {
+		for _, aid := range *recipients {
 			a := getAid(aid)
 			if a == nil {
 				// This can happen when someone left, but wfc-server hasn't yet informed other aids yet
@@ -196,7 +180,7 @@ func broadcastLoop() {
 				continue
 			}
 
-			_, err := room.conn.WriteTo(pkt.data, a.addr)
+			_, err := room.conn.WriteTo(pkt, a.addr)
 			if err != nil {
 				logging.Log("Error writitng to aid %d", a.aid)
 				continue
