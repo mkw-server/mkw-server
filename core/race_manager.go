@@ -117,16 +117,15 @@ func onAllAidsFinishedRace() {
 			continue
 		}
 
+		var err error
 		if len(a.missingRaceFrames) == 0 {
-			err := a.sendMissingFramesAck()
-			if err != nil {
-				logging.Log("sending missing frames ack to aid %d failed", a.aid)
-			}
+			err = a.sendMissingFramesAck()
 		} else {
-			err := a.sendMissingFramePacket()
-			if err != nil {
-				logging.Log("sending missing frames packet to aid %d failed", a.aid)
-			}
+			err = a.sendMissingFramePacket()
+		}
+
+		if err != nil {
+			logging.Log("onAllAidsFinishedRace() aid %d err: %v", a.aid, err)
 		}
 	}
 }
