@@ -10,7 +10,7 @@ const RaceModeLen = 0x28
 // understood and can't be parsed/validated. This placeholder definition is requried for
 // subsequent records to be parsed.
 type RaceMode struct {
-	data [0x28]byte
+	data [RaceModeLen]byte
 }
 
 func ParseRaceMode(data []byte) (*RaceMode, error) {
@@ -19,6 +19,6 @@ func ParseRaceMode(data []byte) (*RaceMode, error) {
 	}
 
 	return &RaceMode{
-		data: [0x28]byte(data),
+		data: [RaceModeLen]byte(data),
 	}, nil
 }
