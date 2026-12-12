@@ -16,8 +16,6 @@ type Aid struct {
 	addr        *net.UDPAddr // The resolved UDP address of this aid
 	roomPointer *Room        // The room this aid is in
 
-	sendQueue chan Packet
-
 	aid           byte
 	hasGuest      bool
 	raceFrameSize int
@@ -60,7 +58,6 @@ func NewAid(addr string, room *Room, aid byte, hasGuest bool) (*Aid, error) {
 
 	a := &Aid{
 		addr:          udpAddr,
-		sendQueue:     make(chan Packet, 32),
 		aid:           aid,
 		hasGuest:      hasGuest,
 		raceFrameSize: calcRaceFrameSize(hasGuest),
