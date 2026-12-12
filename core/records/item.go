@@ -17,3 +17,7 @@ func ParseItem(data []byte) (*Item, error) {
 		data: [ItemLen]byte(data),
 	}, nil
 }
+
+func (i *Item) ReplayToBytes() []byte {
+	return i.data[:]
+}

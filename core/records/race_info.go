@@ -122,3 +122,27 @@ func (r *RaceInfo) Time() uint32 {
 func (r *RaceInfo) StartedRace() bool {
 	return r.startedRace
 }
+
+func (r *RaceInfo) ReplayToBytes() []byte {
+	var b []byte
+	b = binary.BigEndian.AppendUint32(b, r.time)
+	b = binary.BigEndian.AppendUint32(b, r.raceSeed)
+	b = binary.BigEndian.AppendUint32(b, r.gameModeInfo.ToUint32())
+	b = binary.BigEndian.AppendUint16(b, r.lagFrames)
+	b = append(b, byte(r.p1Vehicle), byte(r.p1Character), byte(r.p2Vehicle), byte(r.p2Character))
+	b = binary.BigEndian.AppendUint16(b, r.introCameraTimeAdjLatency)
+	b = append(b, byte(r.p1RankIcon), byte(r.p2RankIcon), byte(r.coursePlayed), byte(r.playerType))
+	b = append(b, r.playerIdToAidMap[:]...)
+	b = append(b, byte(r.engineClass))
+
+	var startedRace byte
+	if r.startedRace {
+		startedRace = 1
+	}
+	b = append(b, startedRace)
+
+	// Add two bytes of 0 for padding.
+	b = append(b, 0, 0)
+
+	return b
+}

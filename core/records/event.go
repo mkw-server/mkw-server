@@ -22,3 +22,7 @@ func ParseEvent(data []byte) (*Event, error) {
 		data: bytes.Clone(data),
 	}, nil
 }
+
+func (e *Event) ReplayToBytes() []byte {
+	return e.data
+}

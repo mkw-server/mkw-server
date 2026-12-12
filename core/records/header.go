@@ -9,8 +9,15 @@ import (
 
 const HeaderLen = 0x10
 
+// TODO: Revert added/modified fields back to vanilla 4 byte magic when race packet record
+// expansion is implemented.
 type Header struct {
-	magic         uint32
+	// Modified: Magic field was 4 bytes in vanilla and mkw-server makes it 1 byte.
+	magic byte
+	// Added: Aid of the sender.
+	myAid byte
+	// Added: Bitfield of aids that will receive this race packet (recipients & (1 << aid) != 0).
+	recipients    uint16
 	crc32         uint32
 	headerLen     byte
 	raceInfoLen   byte
@@ -22,8 +29,15 @@ type Header struct {
 	eventLen      byte
 }
 
-func ParseHeader(data []byte) (*Header, error) {
-	// TODO: Verify magic after packet extension is implemented.
+func ParseHeader(data []byte, aid byte) (*Header, error) {
+	magic := data[0]
+
+	myAid := data[1]
+	if myAid != aid {
+		return nil, fmt.Errorf("myAid != aid (%d, %d)", myAid, aid)
+	}
+
+	recipients := binary.BigEndian.Uint16(data[2:4])
 
 	crc := binary.BigEndian.Uint32(data[4:8])
 	if crc == 0 {
@@ -86,7 +100,9 @@ func ParseHeader(data []byte) (*Header, error) {
 	}
 
 	header := &Header{
-		magic:         binary.BigEndian.Uint32(data[:4]),
+		magic:         magic,
+		myAid:         myAid,
+		recipients:    recipients,
 		crc32:         calcCRC,
 		headerLen:     headerLen,
 		raceInfoLen:   raceInfoLen,
@@ -103,6 +119,30 @@ func ParseHeader(data []byte) (*Header, error) {
 	}
 
 	return header, nil
+}
+
+func (h *Header) ReplayToBytes() []byte {
+	var b []byte
+	b = append(b, h.magic)
+	b = append(b, h.myAid)
+	b = binary.BigEndian.AppendUint16(b, h.recipients)
+	// Set to 0 since the CRC will be recalculated.
+	b = binary.BigEndian.AppendUint32(b, 0)
+	b = append(b, h.headerLen)
+	b = append(b, h.raceInfoLen)
+	b = append(b, h.raceModeLen)
+	// Replays don't use User or Room/Select record so zero the lengths for those records.
+	b = append(b, 0)
+	b = append(b, h.raceDataLen)
+	b = append(b, 0)
+	b = append(b, h.itemLen)
+	b = append(b, h.eventLen)
+
+	return b
+}
+
+func (h *Header) MyAid() byte {
+	return h.myAid
 }
 
 func (h *Header) length() int {

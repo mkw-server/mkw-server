@@ -39,7 +39,7 @@ type Aid struct {
 	// Distinguishes racers from non-racers. This is important for the countdown.
 	isRacer bool
 
-	sentRacePackets   [maxRaceFrames][]byte
+	sentRacePackets   [maxRaceFrames]*RacePacket
 	raceFrames        [maxRaceFrames]RaceFrame
 	missingRaceFrames []uint16
 

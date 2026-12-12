@@ -17,3 +17,7 @@ func ParseRaceData(data []byte) (*RaceData, error) {
 		data: [RaceDataLen]byte(data),
 	}, nil
 }
+
+func (r *RaceData) ReplayToBytes() []byte {
+	return r.data[:]
+}
