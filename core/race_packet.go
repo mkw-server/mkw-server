@@ -1,9 +1,7 @@
 package core
 
 import (
-	"encoding/binary"
 	"fmt"
-	"hash/crc32"
 
 	"mkw-server/core/records"
 	"mkw-server/logging"
@@ -225,10 +223,6 @@ func (r *RacePacket) createReplayRacePacket() []byte {
 	if event != nil {
 		b = append(b, event.ReplayToBytes()...)
 	}
-
-	// crc is at offset 0x4 of the header.
-	const crcOffset = 0x4
-	binary.BigEndian.PutUint32(b[crcOffset:], crc32.ChecksumIEEE(b))
 
 	return b
 }
