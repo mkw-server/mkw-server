@@ -153,6 +153,7 @@ func resetRace() {
 	disconnectedAidRecords = nil
 	disconnectedPlayersRecords = nil
 	disconnectedRacePacketRecords = nil
+	replayRaceModeLen = 0
 
 	aidsAtRaceStart = aidsAtRaceStart[:0]
 	numPlayersAtRaceStart = playerCount()
