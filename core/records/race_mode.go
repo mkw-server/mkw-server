@@ -34,6 +34,10 @@ const ReplayRaceModeVSLen = 0xf
 // TODO: Trim RaceMode records when the game mode is battle if possible.
 const ReplayRaceModeBattleLen = 0x28
 
-func (r *RaceMode) ReplayToBytes(recordLen int) []byte {
-	return r.data[:recordLen]
+func (r *RaceMode) ReplayToBytes(recordLen int) ([]byte, error) {
+	if recordLen <= 0 || recordLen > len(r.data) {
+		return nil, fmt.Errorf("invalid RaceMode length %d", recordLen)
+	}
+
+	return r.data[:recordLen], nil
 }

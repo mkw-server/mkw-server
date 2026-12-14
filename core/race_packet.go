@@ -195,7 +195,7 @@ func (r *RacePacket) handleRacePacket(a *Aid) error {
 
 // Builds a race packet to be stored in replay file. Any fields that aren't needed to sync
 // replays are to be removed.
-func (r *RacePacket) createReplayRacePacket() []byte {
+func (r *RacePacket) createReplayRacePacket() ([]byte, error) {
 	var b []byte
 
 	h := r.Header
@@ -209,7 +209,11 @@ func (r *RacePacket) createReplayRacePacket() []byte {
 	rMode := r.RaceMode
 	if rMode != nil {
 		// Pass in the length of the race mode record set by the replay file.
-		b = append(b, rMode.ReplayToBytes(replayRaceModeLen)...)
+		rModeBuf, err := rMode.ReplayToBytes(replayRaceModeLen)
+		if err != nil {
+			return nil, err
+		}
+		b = append(b, rModeBuf...)
 	}
 
 	for _, rData := range r.RaceData {
@@ -225,5 +229,5 @@ func (r *RacePacket) createReplayRacePacket() []byte {
 		b = append(b, event.ReplayToBytes()...)
 	}
 
-	return b
+	return b, nil
 }
