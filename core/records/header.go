@@ -123,19 +123,8 @@ func ParseHeader(data []byte, aid byte) (*Header, error) {
 
 func (h *Header) ReplayToBytes() []byte {
 	var b []byte
-	b = append(b, h.magic)
-	b = append(b, h.myAid)
-	b = binary.BigEndian.AppendUint16(b, h.recipients)
-	// Set to 0 since the CRC will be recalculated.
-	b = binary.BigEndian.AppendUint32(b, 0)
-	b = append(b, h.headerLen)
-	b = append(b, h.raceInfoLen)
-	b = append(b, h.raceModeLen)
-	// Replays don't use User or Room/Select record so zero the lengths for those records.
-	b = append(b, 0)
-	b = append(b, h.raceDataLen)
-	b = append(b, 0)
-	b = append(b, h.itemLen)
+	// We only need to store the event length since it's length varies. Other record lengths
+	// are constant (or can be computed based off the local player count).
 	b = append(b, h.eventLen)
 
 	return b

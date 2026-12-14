@@ -6,7 +6,10 @@ import (
 
 const NoIdx = 0xff
 
-func raceConfig() (*RaceConfig, error) {
+func setRaceConfig() error {
+	raceConfig = RaceConfig{}
+	replayRaceModeLen = 0
+
 	var firstAid bool = true
 	var unanimousRaceConfig RaceConfig
 	for _, a := range aids {
@@ -23,11 +26,18 @@ func raceConfig() (*RaceConfig, error) {
 		}
 
 		if !unanimousRaceConfig.equals(aidsRaceConfig) {
-			return nil, fmt.Errorf("aid %d's raceConfig goes against the unanimous config", a.aid)
+			return fmt.Errorf("aid %d's raceConfig goes against the unanimous config", a.aid)
 		}
 	}
 
-	return &unanimousRaceConfig, nil
+	// Everyone agrees on the config, set it for the replay.
+	raceConfig = unanimousRaceConfig
+	err := setReplayRaceModeLen(raceConfig.GameMode)
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (r *RaceConfig) equals(r2 RaceConfig) bool {
@@ -145,7 +155,7 @@ func saveDisconnectedPlayerRecord(p *Player, lastSentTime uint16) {
 
 const NoPacket = 0xffff
 
-func (a *Aid) createRacePacketRecord() (RacePacketRecord, error) {
+func (a *Aid) createRacePacketRecord() (*RacePacketRecord, error) {
 	// Trim off everything after the last sent packet.
 	sentPackets := a.sentRacePackets[:a.lastSentTime+1]
 
@@ -162,7 +172,10 @@ func (a *Aid) createRacePacketRecord() (RacePacketRecord, error) {
 		}
 
 		// Take out what we don't need for replays and calculate offsets.
-		replayPacket := p.createReplayRacePacket()
+		replayPacket, err := p.createReplayRacePacket()
+		if err != nil {
+			return nil, fmt.Errorf("createRacePacketRecord() aid %d error: %w", a.aid, err)
+		}
 		timeToOffset[t] = uint16(len(packets))
 		packetOffsets = append(packetOffsets, totalSize)
 		packets = append(packets, replayPacket)
@@ -183,7 +196,7 @@ func (a *Aid) createRacePacketRecord() (RacePacketRecord, error) {
 		RacePackets: packets,
 	}
 
-	return rec, nil
+	return &rec, nil
 }
 
 func (a *Aid) saveDisconnectedRacePacketRecord() error {
@@ -192,6 +205,6 @@ func (a *Aid) saveDisconnectedRacePacketRecord() error {
 		return err
 	}
 
-	disconnectedRacePacketRecords = append(disconnectedRacePacketRecords, rec)
+	disconnectedRacePacketRecords = append(disconnectedRacePacketRecords, *rec)
 	return nil
 }

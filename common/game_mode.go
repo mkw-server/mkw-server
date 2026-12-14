@@ -21,3 +21,11 @@ const (
 func (g GameMode) IsValid() bool {
 	return g >= PrivateVS && g <= PublicBattle
 }
+
+func (g GameMode) IsVS() bool {
+	return g == PrivateVS || g == PublicVS
+}
+
+func (g GameMode) IsBattle() bool {
+	return g == PrivateBattle || g == PublicBattle
+}
