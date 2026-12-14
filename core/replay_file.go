@@ -77,6 +77,7 @@ var racePacketRecords []RacePacketRecord
 var disconnectedAidRecords []AidRecord
 var disconnectedPlayersRecords []PlayerRecord
 var disconnectedRacePacketRecords []RacePacketRecord
+var raceConfig RaceConfig
 var replayRaceModeLen int
 
 func createReplayFile() error {
@@ -125,12 +126,12 @@ func setReplayRaceModeLen(gameMode common.GameMode) error {
 }
 
 func createReplayFileHeader() (*ReplayFileHeader, error) {
-	config, err := raceConfig()
-	if err != nil {
-		return nil, err
+	if replayRaceModeLen == 0 {
+		return nil, fmt.Errorf("replay RaceMode length was never set")
 	}
+	config := raceConfig
 
-	h := &ReplayFileHeader{
+	return &ReplayFileHeader{
 		Magic:         replayFileMagic,
 		Version:       version,
 		AidCount:      byte(len(aidsAtRaceStart)),
@@ -141,14 +142,7 @@ func createReplayFileHeader() (*ReplayFileHeader, error) {
 		BattleType:    config.BattleType,
 		GameModeFlags: config.GameModeFlags,
 		Seed1:         config.Seed1,
-	}
-
-	err = setReplayRaceModeLen(h.GameMode)
-	if err != nil {
-		return nil, err
-	}
-
-	return h, nil
+	}, nil
 }
 
 func createAidRecords() error {
@@ -222,7 +216,7 @@ func createRacePackets() error {
 			return err
 		}
 
-		racePacketRecords = append(racePacketRecords, rec)
+		racePacketRecords = append(racePacketRecords, *rec)
 	}
 
 	slices.SortFunc(racePacketRecords, func(a, b RacePacketRecord) int {

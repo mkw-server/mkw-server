@@ -96,6 +96,12 @@ func tryUpdateRoomCountdownState() {
 	if room.countdownState {
 		logging.Log("All aids sent ready and room's countdown state updated. Room's countdown should start!")
 		resetRace()
+		// Set the race config for the replay at the start of the race.
+		err := setRaceConfig()
+		if err != nil {
+			logging.Log("failed to set replay race config: %v", err)
+			// don't return, just log to keep the race going. Only the replay file won't be created.
+		}
 		beginSendStart()
 	} else {
 		logging.Log("All aids have started the countdown locally. Room's countdown state reset")
