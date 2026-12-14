@@ -2,9 +2,11 @@ package core
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 
 	"mkw-server/common"
+	"mkw-server/core/records"
 	"mkw-server/logging"
 )
 
@@ -75,6 +77,7 @@ var racePacketRecords []RacePacketRecord
 var disconnectedAidRecords []AidRecord
 var disconnectedPlayersRecords []PlayerRecord
 var disconnectedRacePacketRecords []RacePacketRecord
+var replayRaceModeLen int
 
 func createReplayFile() error {
 	h, err := createReplayFileHeader()
@@ -110,13 +113,24 @@ func createReplayFile() error {
 	return nil
 }
 
+func setReplayRaceModeLen(gameMode common.GameMode) error {
+	if gameMode.IsVS() {
+		replayRaceModeLen = records.ReplayRaceModeVSLen
+	} else if gameMode.IsBattle() {
+		replayRaceModeLen = records.ReplayRaceModeBattleLen
+	} else {
+		return fmt.Errorf("header gameMode is invalid (somehow) %d", int(gameMode))
+	}
+	return nil
+}
+
 func createReplayFileHeader() (*ReplayFileHeader, error) {
 	config, err := raceConfig()
 	if err != nil {
 		return nil, err
 	}
 
-	return &ReplayFileHeader{
+	h := &ReplayFileHeader{
 		Magic:         replayFileMagic,
 		Version:       version,
 		AidCount:      byte(len(aidsAtRaceStart)),
@@ -127,7 +141,14 @@ func createReplayFileHeader() (*ReplayFileHeader, error) {
 		BattleType:    config.BattleType,
 		GameModeFlags: config.GameModeFlags,
 		Seed1:         config.Seed1,
-	}, nil
+	}
+
+	err = setReplayRaceModeLen(h.GameMode)
+	if err != nil {
+		return nil, err
+	}
+
+	return h, nil
 }
 
 func createAidRecords() error {
@@ -220,4 +241,5 @@ func resetReplayFile() {
 	disconnectedPlayersRecords = disconnectedPlayersRecords[:0]
 	racePacketRecords = racePacketRecords[:0]
 	disconnectedRacePacketRecords = disconnectedRacePacketRecords[:0]
+	replayRaceModeLen = 0
 }

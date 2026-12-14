@@ -208,7 +208,8 @@ func (r *RacePacket) createReplayRacePacket() []byte {
 
 	rMode := r.RaceMode
 	if rMode != nil {
-		b = append(b, rMode.ReplayToBytes()...)
+		// Pass in the length of the race mode record set by the replay file.
+		b = append(b, rMode.ReplayToBytes(replayRaceModeLen)...)
 	}
 
 	for _, rData := range r.RaceData {
