@@ -2,6 +2,8 @@ package records
 
 import (
 	"fmt"
+
+	"mkw-server/common"
 )
 
 const RaceModeLen = 0x28
@@ -24,15 +26,28 @@ func ParseRaceMode(data []byte) (*RaceMode, error) {
 }
 
 // mkw-server trims the length of RaceMode depending on the game mode to reduce the replay file
-// size. In VS mode, only the first 0xf bytes of 0x28 are used, so we only need to store that much.
-// TODO: We can also check for the sender's local player count to further optimize the record
-// length. If the sender has one local player, only 10 bytes are used. If the sender has two, 15
-// bytes are used.
-// TODO: Maybe expand this to live packets too?
-const ReplayRaceModeVSLen = 0xf
+// size. In VS mode, 0xa bytes are used for one local player and 0xf for two local players, so we
+// only need to store that much. TODO: Maybe expand this to live packets too?
+const ReplayRaceModeVSOnePlayerLen = 0xa
+const ReplayRaceModeVSTwoPlayerLen = 0xf
 
 // TODO: Trim RaceMode records when the game mode is battle if possible.
 const ReplayRaceModeBattleLen = 0x28
+
+func CalcRaceModeLen(gameMode common.GameMode, localPlayerCount int) int {
+	if gameMode.IsBattle() {
+		return ReplayRaceModeBattleLen
+	}
+
+	// Implied race mode is VS.
+	if localPlayerCount == 1 {
+		return ReplayRaceModeVSOnePlayerLen
+	} else if localPlayerCount == 2 {
+		return ReplayRaceModeVSTwoPlayerLen
+	}
+	// invalid
+	return 0
+}
 
 func (r *RaceMode) ReplayToBytes(recordLen int) ([]byte, error) {
 	if recordLen <= 0 || recordLen > len(r.data) {
