@@ -2,13 +2,15 @@ package core
 
 import (
 	"fmt"
+
+	"mkw-server/core/records"
 )
 
 const NoIdx = 0xff
 
 func setRaceConfig() error {
 	raceConfig = RaceConfig{}
-	replayRaceModeLen = 0
+	isRaceConfigSet = false
 
 	var firstAid bool = true
 	var unanimousRaceConfig RaceConfig
@@ -32,10 +34,7 @@ func setRaceConfig() error {
 
 	// Everyone agrees on the config, set it for the replay.
 	raceConfig = unanimousRaceConfig
-	err := setReplayRaceModeLen(raceConfig.GameMode)
-	if err != nil {
-		return err
-	}
+	isRaceConfigSet = true
 
 	return nil
 }
@@ -164,6 +163,9 @@ func (a *Aid) createRacePacketRecord() (*RacePacketRecord, error) {
 	var packetOffsets []uint32
 	var packets [][]byte
 
+	localPlayerCount := a.localPlayerCount()
+	raceModeLen := records.CalcRaceModeLen(raceConfig.GameMode, localPlayerCount)
+
 	for t, p := range sentPackets {
 		if p == nil {
 			// Mark no packet at this time.
@@ -172,7 +174,7 @@ func (a *Aid) createRacePacketRecord() (*RacePacketRecord, error) {
 		}
 
 		// Take out what we don't need for replays and calculate offsets.
-		replayPacket, err := p.createReplayRacePacket()
+		replayPacket, err := p.createReplayRacePacket(raceModeLen)
 		if err != nil {
 			return nil, fmt.Errorf("createRacePacketRecord() aid %d error: %w", a.aid, err)
 		}
